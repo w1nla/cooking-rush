@@ -13,7 +13,8 @@ public class Plate : Interactable
         {
             var it = p.Release();
             it.transform.SetParent(stackPoint);
-            it.transform.localPosition = Vector3.up * 0.15f * items.Count;
+            it.transform.localPosition = Vector3.up * 0.07f * items.Count;
+            it.transform.localRotation = Quaternion.identity;
             items.Add(it);
         }
         else if (!p.held) Clear(); // E с пустыми руками - очистить тарелку
