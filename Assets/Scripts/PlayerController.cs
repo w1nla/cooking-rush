@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
@@ -9,6 +10,7 @@ public class PlayerController : MonoBehaviour
     public Transform cam;        // дочерняя камера
     public Transform holdPoint;  // пустой объект перед камерой (0, -0.3, 0.8)
     public Item held;
+    public Text promptText;    // сюда перетащи PromptText из Canvas
 
     CharacterController cc;
     float pitch, vy;
@@ -17,6 +19,7 @@ public class PlayerController : MonoBehaviour
     {
         cc = GetComponent<CharacterController>();
         Cursor.lockState = CursorLockMode.Locked;
+        SetPrompt("");
     }
 
     void Update()
@@ -32,9 +35,43 @@ public class PlayerController : MonoBehaviour
         vy = cc.isGrounded ? -1f : vy - 20f * Time.deltaTime;
         cc.Move((move * speed + Vector3.up * vy) * Time.deltaTime);
 
+        // Подсказка под прицелом
+        UpdatePrompt();
+
         // Взаимодействие: E, выбросить предмет: G
         if (Input.GetKeyDown(KeyCode.E)) TryInteract();
         if (Input.GetKeyDown(KeyCode.G) && held) Destroy(Release().gameObject);
+    }
+
+    void UpdatePrompt()
+    {
+        if (!promptText) return;
+
+        if (Physics.Raycast(cam.position, cam.forward, out var hit, reach))
+        {
+            var process = hit.collider.GetComponentInParent<ProcessStation>();
+            if (process)
+            {
+                SetPrompt(held ? $"E: положить ({process.accepts})" : "E: забрать");
+                return;
+            }
+
+            var interactable = hit.collider.GetComponentInParent<Interactable>();
+            if (interactable)
+            {
+                SetPrompt("E: взаимодействовать");
+                return;
+            }
+        }
+
+        SetPrompt("");
+    }
+
+    void SetPrompt(string text)
+    {
+        if (!promptText) return;
+        promptText.text = text;
+        promptText.gameObject.SetActive(!string.IsNullOrEmpty(text));
     }
 
     void TryInteract()

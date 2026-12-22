@@ -20,6 +20,7 @@ public class ProcessStation : Interactable
                 item = p.Release();
                 item.transform.SetParent(slot);
                 item.transform.localPosition = Vector3.zero;
+                item.transform.localRotation = Quaternion.identity;
                 t = 0f;
             }
         }

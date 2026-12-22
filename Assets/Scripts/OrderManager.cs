@@ -2,16 +2,28 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class OrderManager : MonoBehaviour
 {
     public static OrderManager I;
 
-    public Text ordersText;   // UI > Legacy > Text (слева сверху)
+    public Text ordersText;   // текст заказов (слева сверху)
     public Text infoText;     // счёт и время (справа сверху)
-    public float spawnEvery = 20f;
-    public float orderTime = 60f;
+
+    [Header("Меню и конец игры")]
+    public GameObject menuPanel;
+    public GameObject endPanel;
+    public Text endText;
+
+    [Header("Случайное появление заказов")]
+    public float minSpawnDelay = 10f;   // минимум секунд до нового заказа
+    public float maxSpawnDelay = 25f;   // максимум секунд до нового заказа
+    public float minOrderTime = 45f;    // минимум времени на заказ
+    public float maxOrderTime = 80f;    // максимум времени на заказ
+
+    [Header("Игра")]
     public float gameTime = 180f;
     public int maxOrders = 3;
 
@@ -30,14 +42,20 @@ public class OrderManager : MonoBehaviour
 
     static readonly Recipe[] recipes =
     {
-        new Recipe { name = "Бургер",              parts = new[] { IngredientType.Bun, IngredientType.Patty } },
-        new Recipe { name = "Бургер с помидором",  parts = new[] { IngredientType.Bun, IngredientType.Patty, IngredientType.Tomato } },
-        new Recipe { name = "Порция помидоров",    parts = new[] { IngredientType.Tomato } },
+        new Recipe { name = "Бургер",                     parts = new[] { IngredientType.Bun, IngredientType.Patty } },
+        new Recipe { name = "Бургер с помидором",         parts = new[] { IngredientType.Bun, IngredientType.Patty, IngredientType.Tomato } },
+        new Recipe { name = "Двойной бургер",             parts = new[] { IngredientType.Bun, IngredientType.Patty, IngredientType.Patty } },
+        new Recipe { name = "Двойной бургер с помидором", parts = new[] { IngredientType.Bun, IngredientType.Patty, IngredientType.Patty, IngredientType.Tomato } },
+        new Recipe { name = "Котлета с помидором",        parts = new[] { IngredientType.Patty, IngredientType.Tomato } },
+        new Recipe { name = "Порция помидоров",           parts = new[] { IngredientType.Tomato } },
+        new Recipe { name = "Салат из двух помидоров",    parts = new[] { IngredientType.Tomato, IngredientType.Tomato } },
     };
 
     readonly List<Order> orders = new List<Order>();
     int score;
-    float spawnT, gameLeft;
+    float spawnTimer, nextSpawnIn, gameLeft;
+    int lastRecipe = -1;
+    bool started;
     bool over;
 
     void Awake() { I = this; }
@@ -45,21 +63,50 @@ public class OrderManager : MonoBehaviour
     void Start()
     {
         gameLeft = gameTime;
-        spawnT = spawnEvery; // первый заказ сразу
+        SpawnOrder();      // первый заказ сразу
+        ResetSpawnTimer();
+        UpdateUI();
+
+        if (endPanel) endPanel.SetActive(false);
+
+        if (menuPanel)
+        {
+            menuPanel.SetActive(true);
+            started = false;
+            Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.None;
+        }
+        else
+        {
+            started = true;
+            Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.Locked;
+        }
     }
 
     void Update()
     {
-        if (over) return;
+        if (!started)
+        {
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
+                StartGame();
+            return;
+        }
+
+        if (over)
+        {
+            if (Input.GetKeyDown(KeyCode.R))
+                RestartGame();
+            return;
+        }
 
         gameLeft -= Time.deltaTime;
-        spawnT += Time.deltaTime;
+        spawnTimer += Time.deltaTime;
 
-        if (spawnT >= spawnEvery && orders.Count < maxOrders)
+        if (spawnTimer >= nextSpawnIn)
         {
-            spawnT = 0f;
-            var r = recipes[Random.Range(0, recipes.Length)];
-            orders.Add(new Order { name = r.name, need = r.parts.ToList(), left = orderTime });
+            if (orders.Count < maxOrders) SpawnOrder();
+            ResetSpawnTimer();
         }
 
         for (int i = orders.Count - 1; i >= 0; i--)
@@ -74,6 +121,45 @@ public class OrderManager : MonoBehaviour
 
         if (gameLeft <= 0f) EndGame();
         UpdateUI();
+    }
+
+    public void StartGame()
+    {
+        started = true;
+        over = false;
+        if (menuPanel) menuPanel.SetActive(false);
+        if (endPanel) endPanel.SetActive(false);
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.Locked;
+    }
+
+    public void RestartGame()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    void ResetSpawnTimer()
+    {
+        spawnTimer = 0f;
+        nextSpawnIn = Random.Range(minSpawnDelay, maxSpawnDelay);
+    }
+
+    void SpawnOrder()
+    {
+        // случайный рецепт, но не такой же, как предыдущий
+        int idx;
+        do { idx = Random.Range(0, recipes.Length); }
+        while (idx == lastRecipe && recipes.Length > 1);
+        lastRecipe = idx;
+
+        var r = recipes[idx];
+        orders.Add(new Order
+        {
+            name = r.name,
+            need = r.parts.ToList(),
+            left = Random.Range(minOrderTime, maxOrderTime)
+        });
     }
 
     public void Submit(List<IngredientType> dish)
@@ -108,8 +194,11 @@ public class OrderManager : MonoBehaviour
     void EndGame()
     {
         over = true;
-        Cursor.lockState = CursorLockMode.None;
-        if (infoText) infoText.text = $"КОНЕЦ! Счёт: {score}";
         Time.timeScale = 0f;
+        Cursor.lockState = CursorLockMode.None;
+
+        if (infoText) infoText.text = $"КОНЕЦ! Счёт: {score}";
+        if (endPanel) endPanel.SetActive(true);
+        if (endText) endText.text = $"ИГРА ОКОНЧЕНА\n\nСчёт: {score}\n\nR - перезапустить";
     }
 }
