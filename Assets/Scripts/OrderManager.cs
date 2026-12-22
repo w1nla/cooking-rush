@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class OrderManager : MonoBehaviour
@@ -10,6 +11,11 @@ public class OrderManager : MonoBehaviour
 
     public Text ordersText;   // текст заказов (слева сверху)
     public Text infoText;     // счёт и время (справа сверху)
+
+    [Header("Меню и конец игры")]
+    public GameObject menuPanel;
+    public GameObject endPanel;
+    public Text endText;
 
     [Header("Случайное появление заказов")]
     public float minSpawnDelay = 10f;   // минимум секунд до нового заказа
@@ -49,6 +55,7 @@ public class OrderManager : MonoBehaviour
     int score;
     float spawnTimer, nextSpawnIn, gameLeft;
     int lastRecipe = -1;
+    bool started;
     bool over;
 
     void Awake() { I = this; }
@@ -58,11 +65,40 @@ public class OrderManager : MonoBehaviour
         gameLeft = gameTime;
         SpawnOrder();      // первый заказ сразу
         ResetSpawnTimer();
+        UpdateUI();
+
+        if (endPanel) endPanel.SetActive(false);
+
+        if (menuPanel)
+        {
+            menuPanel.SetActive(true);
+            started = false;
+            Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.None;
+        }
+        else
+        {
+            started = true;
+            Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.Locked;
+        }
     }
 
     void Update()
     {
-        if (over) return;
+        if (!started)
+        {
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
+                StartGame();
+            return;
+        }
+
+        if (over)
+        {
+            if (Input.GetKeyDown(KeyCode.R))
+                RestartGame();
+            return;
+        }
 
         gameLeft -= Time.deltaTime;
         spawnTimer += Time.deltaTime;
@@ -85,6 +121,22 @@ public class OrderManager : MonoBehaviour
 
         if (gameLeft <= 0f) EndGame();
         UpdateUI();
+    }
+
+    public void StartGame()
+    {
+        started = true;
+        over = false;
+        if (menuPanel) menuPanel.SetActive(false);
+        if (endPanel) endPanel.SetActive(false);
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.Locked;
+    }
+
+    public void RestartGame()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     void ResetSpawnTimer()
@@ -142,8 +194,11 @@ public class OrderManager : MonoBehaviour
     void EndGame()
     {
         over = true;
-        Cursor.lockState = CursorLockMode.None;
-        if (infoText) infoText.text = $"КОНЕЦ! Счёт: {score}";
         Time.timeScale = 0f;
+        Cursor.lockState = CursorLockMode.None;
+
+        if (infoText) infoText.text = $"КОНЕЦ! Счёт: {score}";
+        if (endPanel) endPanel.SetActive(true);
+        if (endText) endText.text = $"ИГРА ОКОНЧЕНА\n\nСчёт: {score}\n\nR - перезапустить";
     }
 }
